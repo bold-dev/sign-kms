@@ -74,7 +74,7 @@ namespace Sign.SignatureProviders.AwsKms
                             _certificatePath);
                     }
 
-                    _certificate = new X509Certificate2(_certificatePath);
+                    _certificate = X509CertificateLoader.LoadCertificateFromFile(_certificatePath);
 
                     _logger.LogTrace(Resources.LoadedCertificate, stopwatch.Elapsed.TotalMilliseconds);
 

@@ -17,6 +17,11 @@
         <target state="translated">Récupération du certificat à partir d’Azure Key Vault.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidCertificateKeyIdentifier">
+        <source>The Azure Key Vault certificate does not have a valid backing key identifier for the configured vault.</source>
+        <target state="translated">Le certificat Azure Key Vault n’a pas d’identificateur de clé de sauvegarde valide pour le coffre configuré.</target>
+        <note />
+      </trans-unit>
     </body>
   </file>
 </xliff>

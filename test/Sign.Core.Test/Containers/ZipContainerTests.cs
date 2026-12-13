@@ -4,8 +4,9 @@
 
 using System.IO.Compression;
 using System.Text;
+using Microsoft.Extensions.FileSystemGlobbing;
 using Microsoft.Extensions.Logging;
-using Moq;
+using NSubstitute;
 
 namespace Sign.Core.Test
 {
@@ -17,9 +18,9 @@ namespace Sign.Core.Test
             ArgumentNullException exception = Assert.Throws<ArgumentNullException>(
                 () => new ZipContainer(
                     zipFile: null!,
-                    Mock.Of<IDirectoryService>(),
-                    Mock.Of<IFileMatcher>(),
-                    Mock.Of<ILogger>()));
+                    Substitute.For<IDirectoryService>(),
+                    Substitute.For<IFileMatcher>(),
+                    Substitute.For<ILogger>()));
 
             Assert.Equal("zipFile", exception.ParamName);
         }
@@ -31,8 +32,8 @@ namespace Sign.Core.Test
                 () => new ZipContainer(
                     new FileInfo("a"),
                     directoryService: null!,
-                    Mock.Of<IFileMatcher>(),
-                    Mock.Of<ILogger>()));
+                    Substitute.For<IFileMatcher>(),
+                    Substitute.For<ILogger>()));
 
             Assert.Equal("directoryService", exception.ParamName);
         }
@@ -43,9 +44,9 @@ namespace Sign.Core.Test
             ArgumentNullException exception = Assert.Throws<ArgumentNullException>(
                 () => new ZipContainer(
                     new FileInfo("a"),
-                    Mock.Of<IDirectoryService>(),
+                    Substitute.For<IDirectoryService>(),
                     fileMatcher: null!,
-                    Mock.Of<ILogger>()));
+                    Substitute.For<ILogger>()));
 
             Assert.Equal("fileMatcher", exception.ParamName);
         }
@@ -56,8 +57,8 @@ namespace Sign.Core.Test
             ArgumentNullException exception = Assert.Throws<ArgumentNullException>(
                 () => new ZipContainer(
                     new FileInfo("a"),
-                    Mock.Of<IDirectoryService>(),
-                    Mock.Of<IFileMatcher>(),
+                    Substitute.For<IDirectoryService>(),
+                    Substitute.For<IFileMatcher>(),
                     logger: null!));
 
             Assert.Equal("logger", exception.ParamName);
@@ -73,7 +74,7 @@ namespace Sign.Core.Test
             {
                 DirectoryInfo? directory;
 
-                using (ZipContainer container = new(zipFile, directoryService, Mock.Of<IFileMatcher>(), Mock.Of<ILogger>()))
+                using (ZipContainer container = new(zipFile, directoryService, Substitute.For<IFileMatcher>(), Substitute.For<ILogger>()))
                 {
                     await container.OpenAsync();
 
@@ -95,7 +96,7 @@ namespace Sign.Core.Test
             FileInfo zipFile = CreateZipFile(expectedFileNames);
 
             using (DirectoryServiceStub directoryService = new())
-            using (ZipContainer container = new(zipFile, directoryService, Mock.Of<IFileMatcher>(), Mock.Of<ILogger>()))
+            using (ZipContainer container = new(zipFile, directoryService, Substitute.For<IFileMatcher>(), Substitute.For<ILogger>()))
             {
                 await container.OpenAsync();
 
@@ -115,7 +116,7 @@ namespace Sign.Core.Test
             FileInfo zipFile = CreateZipFile(fileNames);
 
             using (DirectoryServiceStub directoryService = new())
-            using (ZipContainer container = new(zipFile, directoryService, Mock.Of<IFileMatcher>(), Mock.Of<ILogger>()))
+            using (ZipContainer container = new(zipFile, directoryService, Substitute.For<IFileMatcher>(), Substitute.For<ILogger>()))
             {
                 await container.OpenAsync();
 
@@ -131,6 +132,51 @@ namespace Sign.Core.Test
                 Assert.NotNull(zip.GetEntry("a"));
                 Assert.NotNull(zip.GetEntry("b"));
             }
+        }
+
+        [Fact]
+        public async Task GetFiles_WithParentIdentity_ReturnsEntriesRelativeToExtractionRoot()
+        {
+            FileInfo zipFile = CreateZipFile("lib/a.dll", "readme.txt");
+            SigningSourceIdentity parentIdentity =
+                SigningSourceIdentity.Capture(zipFile);
+            Matcher matcher = new();
+
+            matcher.AddInclude("**/*.dll");
+
+            using (DirectoryServiceStub directoryService = new())
+            using (ZipContainer container = new(zipFile, directoryService, new FileMatcher(), Substitute.For<ILogger>()))
+            {
+                await container.OpenAsync();
+
+                string extractionRoot = directoryService.Directories[0].FullName;
+                SigningFile[] allFiles = container
+                    .GetFiles(parentIdentity)
+                    .OrderBy(file => file.File.FullName, StringComparer.Ordinal)
+                    .ToArray();
+                SigningFile matchedFile = Assert.Single(
+                    container.GetFiles(matcher, parentIdentity));
+
+                Assert.Collection(
+                    allFiles,
+                    file => AssertEntry(file, extractionRoot, parentIdentity, "lib/a.dll"),
+                    file => AssertEntry(file, extractionRoot, parentIdentity, "readme.txt"));
+                AssertEntry(matchedFile, extractionRoot, parentIdentity, "lib/a.dll");
+            }
+        }
+
+        private static void AssertEntry(
+            SigningFile file,
+            string extractionRoot,
+            SigningSourceIdentity parentIdentity,
+            string entryPath)
+        {
+            Assert.Equal(
+                Path.GetFullPath(Path.Combine(extractionRoot, entryPath)),
+                file.File.FullName);
+            Assert.Equal(
+                SigningSourceIdentity.ContainerEntry(parentIdentity, entryPath),
+                file.SourceIdentity);
         }
 
         private static FileInfo CreateZipFile(params string[] entryNames)

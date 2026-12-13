@@ -32,10 +32,145 @@
         <target state="translated">Plik {fileName} zwrócił dane wyjśćiowe {output}</target>
         <note>{Placeholder="{fileName}"} is a file name, and {Placeholder="{output}"} is verbose output from a tool.</note>
       </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestInvalidTargetPath">
+        <source>Application manifest '{0}' contains invalid target path '{1}'.</source>
+        <target state="translated">Manifest aplikacji „{0}” zawiera nieprawidłową ścieżkę docelową „{1}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path. {NumberedPlaceholder="{1}"} is an invalid target path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestMissingTargetPath">
+        <source>Application manifest '{0}' contains a required file reference without a target path.</source>
+        <target state="translated">Manifest aplikacji „{0}” zawiera wymagane odwołanie do pliku bez ścieżki docelowej.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestPayloadProbeFailed">
+        <source>Failed to access source candidate '{2}' for target path '{1}' in application manifest '{0}'.</source>
+        <target state="translated">Nie można uzyskać dostępu do kandydata źródłowego „{2}” dla ścieżki docelowej „{1}” w manifeście aplikacji „{0}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path. {NumberedPlaceholder="{1}"} is the exact target path from the manifest. {NumberedPlaceholder="{2}"} is the absolute source candidate path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestReadFailed">
+        <source>Failed to read application manifest '{0}'.</source>
+        <target state="translated">Nie można odczytać manifestu aplikacji „{0}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestReferenceMismatch">
+        <source>Application manifest '{0}' reference '{1}' must resolve to the staged file '{2}', which must exist inside staging.</source>
+        <target state="translated">Manifest aplikacji '{0}' odwołania '{1}' musi zostać rozpoznany jako '{2}' pliku przemieszczanego, który musi istnieć wewnątrz przemieszczania.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path. {NumberedPlaceholder="{1}"} is a manifest target path. {NumberedPlaceholder="{2}"} is the required staged path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestRequiredFileNotFound">
+        <source>Application manifest '{0}' references required file '{1}', but it could not be found.</source>
+        <target state="translated">Manifest aplikacji „{0}” odwołuje się do wymaganego pliku „{1}”,ale nie można go odnaleźć.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path. {NumberedPlaceholder="{1}"} is a referenced target path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestResolveFailed">
+        <source>Failed to resolve files referenced by application manifest '{0}'.</source>
+        <target state="translated">Nie można rozpoznać plików, do których odwołuje się manifest aplikacji „{0}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestUpdateFailed">
+        <source>Failed to update file information in application manifest '{0}'.</source>
+        <target state="translated">Nie można zaktualizować informacji o pliku w '{0}' manifestu aplikacji.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceApplicationManifestWrongType">
+        <source>File '{0}' is not a ClickOnce application manifest.</source>
+        <target state="translated">Plik „{0}” nie jest manifestem aplikacji ClickOnce.</target>
+        <note>{NumberedPlaceholder="{0}"} is an input manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceAssemblyIdentityReadFailed">
+        <source>Failed to read the assembly identity of staged payload '{0}'.</source>
+        <target state="translated">Nie udało się odczytać tożsamości zestawu dla przygotowanego ładunku „{0}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a staged payload file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestApplicationManifestNotFound">
+        <source>Deployment manifest '{0}' references application manifest '{1}', but the file does not exist. To sign without updating ClickOnce manifest metadata, use '--clickonce-signing-version 2 --no-update-clickonce-manifest'.</source>
+        <target state="translated">Manifest wdrożenia „{0}” odwołuje się do manifestu aplikacji „{1}”, ale plik nie istnieje. Aby podpisać bez aktualizowania metadanych manifestu ClickOnce, użyj polecenia „--clickonce-signing-version 2 --no-update-clickonce-manifest”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a deployment manifest file path. {NumberedPlaceholder="{1}"} is the expected application manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestInvalidTargetPath">
+        <source>Deployment manifest '{0}' references application manifest target path '{1}', which cannot be represented beneath the staging directory. To sign without updating ClickOnce manifest metadata, use '--clickonce-signing-version 2 --no-update-clickonce-manifest'.</source>
+        <target state="translated">Manifest wdrożenia „{0}” odwołuje się do ścieżki docelowej manifestu aplikacji „{1}”, która nie może być reprezentowana poniżej katalogu przemieszczania. Aby podpisać bez aktualizowania metadanych manifestu ClickOnce, użyj polecenia „--clickonce-signing-version 2 --no-update-clickonce-manifest”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a deployment manifest file path. {NumberedPlaceholder="{1}"} is an invalid application manifest target path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestLauncherProbeFailed">
+        <source>Failed to access launcher candidate '{0}' associated with deployment manifest '{1}'.</source>
+        <target state="translated">Nie można uzyskać dostępu do kandydata modułu uruchamiającego „{0}” skojarzonego z manifestem wdrożenia „{1}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is the absolute launcher candidate path. {NumberedPlaceholder="{1}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestMissingEntryPoint">
+        <source>Deployment manifest '{0}' does not identify an application manifest. To sign without updating ClickOnce manifest metadata, use '--clickonce-signing-version 2 --no-update-clickonce-manifest'.</source>
+        <target state="translated">Manifest wdrożenia „{0}” nie identyfikuje manifestu aplikacji. Aby podpisać bez aktualizowania metadanych manifestu ClickOnce, użyj polecenia „--clickonce-signing-version 2 --no-update-clickonce-manifest”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestReadFailed">
+        <source>Failed to read deployment manifest '{0}'.</source>
+        <target state="translated">Nie można odczytać manifestu wdrożenia „{0}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestReferencedApplicationReadFailed">
+        <source>Failed to read application manifest '{0}' referenced by deployment manifest '{1}'.</source>
+        <target state="translated">Nie można odczytać manifestu aplikacji „{0}”, do którego odwołuje się manifest wdrożenia „{1}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is an application manifest file path. {NumberedPlaceholder="{1}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestReferencedApplicationWrongType">
+        <source>File '{0}' referenced by deployment manifest '{1}' is not an application manifest.</source>
+        <target state="translated">Plik „{0}”, do którego odwołuje się manifest wdrożenia „{1}”, nie jest manifestem aplikacji.</target>
+        <note>{NumberedPlaceholder="{0}"} is a referenced file path. {NumberedPlaceholder="{1}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestResolveFailed">
+        <source>Failed to resolve files referenced by deployment manifest '{0}'.</source>
+        <target state="translated">Nie można rozpoznać plików przywoływanych przez manifest wdrożenia „{0}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestSetupProbeFailed">
+        <source>Failed to access setup bootstrapper candidate '{0}' associated with deployment manifest '{1}'.</source>
+        <target state="translated">Nie można uzyskać dostępu do kandydata inicjującego konfiguracji „{0}” skojarzonego z manifestem wdrożenia „{1}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is the absolute setup bootstrapper candidate path. {NumberedPlaceholder="{1}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestUnresolvedApplicationManifest">
+        <source>Deployment manifest '{0}' did not resolve its referenced application manifest '{1}'. To sign without updating ClickOnce manifest metadata, use '--clickonce-signing-version 2 --no-update-clickonce-manifest'.</source>
+        <target state="translated">Manifest wdrożenia „{0}” nie rozpoznał swojego przywoływanego manifestu aplikacji „{1}”. Aby podpisać bez aktualizowania metadanych manifestu ClickOnce, użyj polecenia „--clickonce-signing-version 2 --no-update-clickonce-manifest”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a deployment manifest file path. {NumberedPlaceholder="{1}"} is the expected application manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestUnsupportedReferences">
+        <source>Deployment manifest '{0}' has a reference structure unsupported by the ClickOnce runtime. It must contain exactly one assembly dependency: the application manifest. That dependency must not be a prerequisite, optional, or resource-fallback dependency, and the deployment manifest must not contain file references. To sign without updating ClickOnce manifest metadata, use '--clickonce-signing-version 2 --no-update-clickonce-manifest'.</source>
+        <target state="translated">Manifest wdrożenia „{0}” ma strukturę referencyjną nieobsługiwaną przez środowisko uruchomieniowe ClickOnce. Musi zawierać dokładnie jedną zależność zestawu: manifest aplikacji. Ta zależność nie może być wymaganiem wstępnym, opcjonalną ani zależnością rezerwową zasobów, a manifest wdrożenia nie może zawierać odwołań do plików. Aby podpisać bez aktualizowania metadanych manifestu ClickOnce, użyj polecenia „--clickonce-signing-version 2 --no-update-clickonce-manifest”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a deployment manifest file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceDeploymentManifestWrongType">
+        <source>File '{0}' is not a deployment manifest.</source>
+        <target state="translated">Plik „{0}” nie jest manifestem wdrożenia.</target>
+        <note>{NumberedPlaceholder="{0}"} is a file path.</note>
+      </trans-unit>
       <trans-unit id="ClickOnceSignatureProviderSigning">
         <source>Signing Mage job with {count} files.</source>
         <target state="translated">Podpisywanie zadania Mage przy użyciu {count} plików.</target>
         <note>{Locked="Mage"} is another signing tool.  {Placeholder="{count}"} is the number of files to be signed.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceStagingCopyFailed">
+        <source>Failed to prepare file '{0}' for the signing operation.</source>
+        <target state="translated">Nie można przygotować pliku „{0}” do operacji podpisywania.</target>
+        <note>{NumberedPlaceholder="{0}"} is a source file path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceStagingDestinationCollision">
+        <source>Source files '{0}' and '{1}' have conflicting target paths '{2}' and '{3}'.</source>
+        <target state="translated">Pliki źródłowe '{0}' i '{1}' mają powodujące konflikt ścieżki docelowe '{2}' i '{3}'.</target>
+        <note>{NumberedPlaceholder="{0}"} and {NumberedPlaceholder="{1}"} are source file paths. {NumberedPlaceholder="{2}"} and {NumberedPlaceholder="{3}"} are manifest target paths.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceStagingMappedSuffixFailed">
+        <source>Failed to rename file '{0}' while updating manifest file information.</source>
+        <target state="translated">Nie można zmienić nazwy pliku „{0}” podczas aktualizowania informacji o pliku manifestu.</target>
+        <note>{NumberedPlaceholder="{0}"} is a manifest target path.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceStagingReferenceDestinationConflict">
+        <source>Source file '{0}' is referenced with conflicting target paths '{1}' and '{2}'.</source>
+        <target state="translated">Odwołanie do pliku źródłowego „{0}” jest przywoływane z powodującymi konflikt ścieżkami docelowymi „{1}” i „{2}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is a source file path. {NumberedPlaceholder="{1}"} and {NumberedPlaceholder="{2}"} are manifest target paths.</note>
+      </trans-unit>
+      <trans-unit id="ClickOnceStagingUnsafeTargetPath">
+        <source>Manifest target path '{0}' for source file '{1}' is invalid or unsupported.</source>
+        <target state="translated">Ścieżka docelowa manifestu '{0}' dla '{1}' pliku źródłowego jest nieprawidłowa lub nieobsługiwana.</target>
+        <note>{NumberedPlaceholder="{0}"} is a manifest target path. {NumberedPlaceholder="{1}"} is a source file path.</note>
       </trans-unit>
       <trans-unit id="CreatingDirectory">
         <source>Creating directory {path}.</source>
@@ -56,6 +191,11 @@
         <source>Directory {path} still exists.</source>
         <target state="translated">Ścieżka {path} katalogu nadal istnieje.</target>
         <note>{Placeholder="{path}"} is a directory path.</note>
+      </trans-unit>
+      <trans-unit id="DynamicsBusinessCentralArm64NotSupported">
+        <source>Signing Dynamics Business Central .app files requires Windows x64 because NavSip.dll is not available for ARM64.</source>
+        <target state="translated">Podpisywanie plików .app usługi Dynamics Business Central wymaga systemu Windows x64, ponieważ NavSip.dll nie jest dostępny dla architektury ARM64.</target>
+        <note>{Locked="NavSip.dll"} is a file name. {Locked=".app"} is a file extension.</note>
       </trans-unit>
       <trans-unit id="EditingAppInstaller">
         <source>Editing AppInstaller job with {count} files.</source>
@@ -117,6 +257,11 @@
         <target state="translated">Wywołano element SignAsync dla ścieżki {filePath}. Używanie ścieżki {localFilePath} lokalnie.</target>
         <note>{Placeholder="{filePath}", "{localFilePath}"} are both file paths.</note>
       </trans-unit>
+      <trans-unit id="SignedArtifactUnavailable">
+        <source>The signed artifact is unavailable.</source>
+        <target state="translated">Podpisany artefakt jest niedostępny.</target>
+        <note />
+      </trans-unit>
       <trans-unit id="SigningAttempt">
         <source>Performing attempt #{attempt} of {maxAttempts} attempts after {seconds} s.</source>
         <target state="translated">Wykonywanie #{attempt} próby z {maxAttempts} po {seconds} s.</target>
@@ -161,6 +306,11 @@
         <source>Specified {0} is invalid.</source>
         <target state="translated">Określony tryb {0} jest nieprawidłowy.</target>
         <note>{NumberedPlaceholder="{0}"} is the mode for reading OPC content. Either "default" or "override".</note>
+      </trans-unit>
+      <trans-unit id="VSIXSignToolOpcPartNameContainsUnsupportedUriDelimiter">
+        <source>Package part name '{0}' contains the unsupported URI delimiter '{1}'.</source>
+        <target state="translated">Nazwa części pakietu „{0}” zawiera nieobsługiwany ogranicznik identyfikatora URI „{1}”.</target>
+        <note>{NumberedPlaceholder="{0}"} is the package part name. {NumberedPlaceholder="{1}"} is the unsupported URI delimiter.</note>
       </trans-unit>
       <trans-unit id="VSIXSignToolUnknownSigningAlgorithm">
         <source>Unknown signing algorithm.</source>

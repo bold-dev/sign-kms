@@ -5,8 +5,10 @@
 namespace Sign.Core.Test
 {
     public class OpcPackageTests : IDisposable
-    {
+    {   
         private static readonly string SamplePackage = Path.Combine(".", "TestAssets", "VSIXSamples", "OpenVsixSignToolTest.vsix");
+        private static readonly string SamplePackageWithOverrides = Path.Combine(".", "TestAssets", "VSIXSamples", "OpenVsixSignToolTest-Overrides.vsix");
+        private static readonly string SamplePackageWithInvalidOverrides = Path.Combine(".", "TestAssets", "VSIXSamples", "OpenVsixSignToolTest-InvalidOverrides.vsix");
         private static readonly string SamplePackageSigned = Path.Combine(".", "TestAssets", "VSIXSamples", "OpenVsixSignToolTest-Signed.vsix");
         private readonly List<string> _shadowFiles = new List<string>();
 
@@ -157,6 +159,39 @@ namespace Sign.Core.Test
         }
 
         [Theory]
+        [InlineData("new#part.reject", "new#part.reject")]
+        [InlineData("new?part.reject", "new?part.reject")]
+        [InlineData("new%23part.reject", "new#part.reject")]
+        [InlineData("new%3Fpart.reject", "new?part.reject")]
+        public void CreatePart_WithUriThatDecodesToUnsupportedDelimiter_DoesNotModifyPackage(
+            string partUri,
+            string decodedPartName)
+        {
+            string path;
+            int initialContentTypeCount;
+            string[] initialEntryNames;
+
+            using (OpcPackage package = ShadowCopyPackage(SamplePackage, out path, OpcPackageFileMode.ReadWrite))
+            {
+                initialContentTypeCount = package.ContentTypes.Count;
+                initialEntryNames = package.Archive.Entries.Select(entry => entry.FullName).ToArray();
+
+                InvalidDataException exception = Assert.Throws<InvalidDataException>(
+                    () => package.CreatePart(new Uri(partUri, UriKind.Relative), "application/test"));
+
+                Assert.Contains(decodedPartName, exception.Message, StringComparison.Ordinal);
+                Assert.Equal(initialContentTypeCount, package.ContentTypes.Count);
+                Assert.Equal(initialEntryNames, package.Archive.Entries.Select(entry => entry.FullName));
+            }
+
+            using (OpcPackage package = OpcPackage.Open(path))
+            {
+                Assert.Equal(initialContentTypeCount, package.ContentTypes.Count);
+                Assert.Equal(initialEntryNames, package.Archive.Entries.Select(entry => entry.FullName));
+            }
+        }
+
+        [Theory]
         [InlineData("extension.vsixmanifest")]
         [InlineData("/extension.vsixmanifest")]
         [InlineData("package:///extension.vsixmanifest")]
@@ -184,6 +219,40 @@ namespace Sign.Core.Test
             using (var package = OpcPackage.Open(SamplePackageSigned))
             {
                 Assert.NotEmpty(package.GetSignatures());
+            }
+        }
+
+        [Fact]
+        public void ShouldHonorNewContentTypeIfOverrideIsListedInContentTypesFile()
+        {
+            using (var package = OpcPackage.Open(SamplePackageWithOverrides))
+            {
+                var partToCheck = new Uri("/extension.vsixmanifest", UriKind.Relative);
+                var part = package.GetPart(partToCheck);
+                Assert.NotNull(part);
+                Assert.Equal("text/xml", part.ContentType);
+
+                partToCheck = new Uri("/extensionless", UriKind.Relative);
+                part = package.GetPart(partToCheck);
+                Assert.NotNull(part);
+                Assert.Equal("text/plain", part.ContentType);
+            }
+        }
+
+        [Fact]
+        public void ShouldNotHonorNewContentTypeIfInvalidOverrideIsListedInContentTypesFile()
+        {
+            using (var package = OpcPackage.Open(SamplePackageWithInvalidOverrides))
+            {
+                var partToCheck = new Uri("/extension.vsixmanifest", UriKind.Relative);
+                var part = package.GetPart(partToCheck);
+                Assert.NotNull(part);
+                Assert.Equal("text/plain", part.ContentType);
+
+                partToCheck = new Uri("/extensionless", UriKind.Relative);
+                part = package.GetPart(partToCheck);
+                Assert.NotNull(part);
+                Assert.Equal("application/octet-stream", part.ContentType);
             }
         }
 
