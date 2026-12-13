@@ -13,7 +13,7 @@
     "xcopy-msbuild": "18.0.0"
   },
   "sdk": {
-    "version": "10.0.405",
+    "version": "10.0.302",
     "rollForward": "latestFeature"
   },
   "msbuild-sdks": {
