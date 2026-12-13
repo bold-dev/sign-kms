@@ -1,14 +1,17 @@
 ﻿param
 (
     [Parameter(Mandatory = $True)]
-    [string] $PackageDirectoryPath
+    [string] $PackageDirectoryPath,
+
+    [Parameter(Mandatory = $True)]
+    [string] $TargetFramework
 )
 
 Add-Type -AssemblyName 'System.IO.Compression'
 
 [int] $ErrorExitCode = 1
 
-Function VerifyPackage([System.IO.FileInfo] $packageFile, [string[]] $expectedEntryFullNames)
+Function VerifyPackage([System.IO.FileInfo] $packageFile, [string[]] $expectedEntryFullNames, [string] $expectedTargetFramework)
 {
     [System.IO.FileStream] $stream = $packageFile.OpenRead()
 
@@ -18,6 +21,14 @@ Function VerifyPackage([System.IO.FileInfo] $packageFile, [string[]] $expectedEn
 
         Try
         {
+            ForEach ($entry in $zipArchive.Entries)
+            {
+                If ($entry.FullName -match '^tools/([^/]+)/' -and $Matches[1] -ne $expectedTargetFramework)
+                {
+                    Throw "The NuGet package contains an unexpected target framework: $($Matches[1])"
+                }
+            }
+
             ForEach ($expectedEntryFullName in $expectedEntryFullNames)
             {
                 [System.IO.Compression.ZipArchiveEntry] $actualEntry = $zipArchive.GetEntry($expectedEntryFullName)
@@ -60,28 +71,54 @@ If ($packageFilePaths.Count -ne 1)
 [bool] $overwrite = $True
 [System.IO.File]::Copy($sourcePackageFilePath, $destinationFile.FullName, $overwrite)
 
-[string[]] $expectedEntryFullNames =
-    'tools/net8.0/any/sign.dll',
-    'tools/net8.0/any/tools/SDK/x64/appxpackaging.dll',
-    'tools/net8.0/any/tools/SDK/x64/appxsip.dll',
-    'tools/net8.0/any/tools/SDK/x64/makeappx.exe',
-    'tools/net8.0/any/tools/SDK/x64/makepri.exe',
-    'tools/net8.0/any/tools/SDK/x64/Microsoft.Windows.Build.Appx.AppxPackaging.dll.manifest',
-    'tools/net8.0/any/tools/SDK/x64/Microsoft.Windows.Build.Appx.AppxSip.dll.manifest',
-    'tools/net8.0/any/tools/SDK/x64/Microsoft.Windows.Build.Appx.OpcServices.dll.manifest',
-    'tools/net8.0/any/tools/SDK/x64/Microsoft.Windows.Build.Signing.mssign32.dll.manifest',
-    'tools/net8.0/any/tools/SDK/x64/Microsoft.Windows.Build.Signing.wintrust.dll.manifest',
-    'tools/net8.0/any/tools/SDK/x64/mssign32.dll',
-    'tools/net8.0/any/tools/SDK/x64/NavSip.dll',
-    'tools/net8.0/any/tools/SDK/x64/opcservices.dll',
-    'tools/net8.0/any/tools/SDK/x64/SignTool.exe.manifest',
-    'tools/net8.0/any/tools/SDK/x64/wintrust.dll',
-    'tools/net8.0/any/tools/SDK/x64/wintrust.dll.ini',
-    'tools/net8.0/any/tools/SDK/x86/mage.exe'
+[string[]] $expectedRelativePaths =
+    'sign.dll',
+    'sign.deps.json',
+    'sign.runtimeconfig.json',
+    'DotnetToolSettings.xml',
+    'Microsoft.Build.Framework.dll',
+    'Microsoft.Build.Tasks.Core.dll',
+    'Microsoft.Build.Utilities.Core.dll',
+    'Microsoft.NET.StringTools.dll',
+    'tools/SDK/x64/appxpackaging.dll',
+    'tools/SDK/x64/appxsip.dll',
+    'tools/SDK/x64/makeappx.exe',
+    'tools/SDK/x64/makepri.exe',
+    'tools/SDK/x64/Microsoft.Windows.Build.Appx.AppxPackaging.dll.manifest',
+    'tools/SDK/x64/Microsoft.Windows.Build.Appx.AppxSip.dll.manifest',
+    'tools/SDK/x64/Microsoft.Windows.Build.Appx.OpcServices.dll.manifest',
+    'tools/SDK/x64/Microsoft.Windows.Build.Signing.mssign32.dll.manifest',
+    'tools/SDK/x64/Microsoft.Windows.Build.Signing.wintrust.dll.manifest',
+    'tools/SDK/x64/mssign32.dll',
+    'tools/SDK/x64/NavSip.dll',
+    'tools/SDK/x64/opcservices.dll',
+    'tools/SDK/x64/SignTool.exe.manifest',
+    'tools/SDK/x64/wintrust.dll',
+    'tools/SDK/x64/wintrust.dll.ini',
+    'tools/SDK/x86/mage.exe',
+    'tools/SDK/arm64/appxpackaging.dll',
+    'tools/SDK/arm64/appxsip.dll',
+    'tools/SDK/arm64/makeappx.exe',
+    'tools/SDK/arm64/makepri.exe',
+    'tools/SDK/arm64/Microsoft.Windows.Build.Appx.AppxPackaging.dll.manifest',
+    'tools/SDK/arm64/Microsoft.Windows.Build.Appx.AppxSip.dll.manifest',
+    'tools/SDK/arm64/Microsoft.Windows.Build.Appx.OpcServices.dll.manifest',
+    'tools/SDK/arm64/Microsoft.Windows.Build.Signing.mssign32.dll.manifest',
+    'tools/SDK/arm64/Microsoft.Windows.Build.Signing.wintrust.dll.manifest',
+    'tools/SDK/arm64/mssign32.dll',
+    'tools/SDK/arm64/opcservices.dll',
+    'tools/SDK/arm64/SignTool.exe.manifest',
+    'tools/SDK/arm64/wintrust.dll',
+    'tools/SDK/arm64/wintrust.dll.ini'
+
+[string[]] $expectedEntryFullNames = ForEach ($relativePath in $expectedRelativePaths)
+{
+    "tools/$TargetFramework/any/$relativePath"
+}
 
 Try
 {
-    VerifyPackage -packageFile $destinationFile -expectedEntryFullNames $expectedEntryFullNames
+    VerifyPackage -packageFile $destinationFile -expectedEntryFullNames $expectedEntryFullNames -expectedTargetFramework $TargetFramework
 }
 Catch
 {

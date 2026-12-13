@@ -3,12 +3,12 @@
 // See the LICENSE.txt file in the project root for more information.
 
 using System.Collections.Concurrent;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
-using AzureSign.Core;
 using Microsoft.Extensions.Logging;
-using Moq;
+using NSubstitute;
 using Sign.TestInfrastructure;
 
 namespace Sign.Core.Test
@@ -17,20 +17,23 @@ namespace Sign.Core.Test
     public sealed class AzureSignToolSignerTests : IDisposable
     {
         private readonly TrustedCertificateFixture _certificateFixture;
+        private readonly CertificatesFixture _certificatesFixture;
         private readonly DirectoryService _directoryService;
         private readonly AzureSignToolSigner _signer;
 
-        public AzureSignToolSignerTests(TrustedCertificateFixture certificateFixture)
+        public AzureSignToolSignerTests(TrustedCertificateFixture certificateFixture, CertificatesFixture certificatesFixture)
         {
             ArgumentNullException.ThrowIfNull(certificateFixture, nameof(certificateFixture));
+            ArgumentNullException.ThrowIfNull(certificatesFixture, nameof(certificatesFixture));
 
             _certificateFixture = certificateFixture;
-            _directoryService = new(Mock.Of<ILogger<IDirectoryService>>());
+            _certificatesFixture = certificatesFixture;
+            _directoryService = new(Substitute.For<ILogger<IDirectoryService>>());
             _signer = new AzureSignToolSigner(
-                Mock.Of<IToolConfigurationProvider>(),
-                Mock.Of<ISignatureAlgorithmProvider>(),
-                Mock.Of<ICertificateProvider>(),
-                Mock.Of<ILogger<IDataFormatSigner>>());
+                Substitute.For<IToolConfigurationProvider>(),
+                Substitute.For<ISignatureAlgorithmProvider>(),
+                Substitute.For<ICertificateProvider>(),
+                Substitute.For<ILogger<IDataFormatSigner>>());
         }
 
         public void Dispose()
@@ -150,21 +153,18 @@ namespace Sign.Core.Test
                 using (RSA privateKey = certificate.GetRSAPrivateKey()!)
                 {
                     ToolConfigurationProvider toolConfigurationProvider = new(new AppRootDirectoryLocator());
-                    Mock<ISignatureAlgorithmProvider> signatureAlgorithmProvider = new();
-                    Mock<ICertificateProvider> certificateProvider = new();
+                    ISignatureAlgorithmProvider signatureAlgorithmProvider = Substitute.For<ISignatureAlgorithmProvider>();
+                    ICertificateProvider certificateProvider = Substitute.For<ICertificateProvider>();
+                    certificateProvider.GetCertificateAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2(certificate));
+                    certificateProvider.GetAdditionalCertificatesAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2Collection());
+                    signatureAlgorithmProvider.GetRsaAsync(Arg.Any<CancellationToken>()).Returns(privateKey);
 
-                    certificateProvider.Setup(x => x.GetCertificateAsync(It.IsAny<CancellationToken>()))
-                        .ReturnsAsync(new X509Certificate2(certificate));
-
-                    signatureAlgorithmProvider.Setup(x => x.GetRsaAsync(It.IsAny<CancellationToken>()))
-                        .ReturnsAsync(privateKey);
-
-                    ILogger<IDataFormatSigner> logger = Mock.Of<ILogger<IDataFormatSigner>>();
+                    ILogger<IDataFormatSigner> logger = Substitute.For<ILogger<IDataFormatSigner>>();
 
                     AzureSignToolSigner signer = new(
                         toolConfigurationProvider,
-                        signatureAlgorithmProvider.Object,
-                        certificateProvider.Object,
+                        signatureAlgorithmProvider,
+                        certificateProvider,
                         logger);
 
                     await signer.SignAsync(new[] { file }, options);
@@ -184,10 +184,164 @@ namespace Sign.Core.Test
 
                     signedCms.CheckSignature(verifySignatureOnly: true);
 
-                    signatureAlgorithmProvider.VerifyAll();
-                    certificateProvider.VerifyAll();
+                    await signatureAlgorithmProvider.Received(1).GetRsaAsync(Arg.Any<CancellationToken>());
+                    await certificateProvider.Received(1).GetCertificateAsync(Arg.Any<CancellationToken>());
                 }
             }
+        }
+
+        [Theory]
+        [InlineData("SHA256", false)]
+        [InlineData("SHA384", false)]
+        [InlineData("SHA512", false)]
+        [InlineData("SHA256", true)]
+        [InlineData("SHA384", true)]
+        [InlineData("SHA512", true)]
+        public void SignFile_WithSupportedDigest_SignsPortableExecutable(string algorithmName, bool timestamp)
+        {
+            using TemporaryDirectory temporaryDirectory = new(_directoryService);
+            FileInfo file = new(Path.Combine(temporaryDirectory.Directory.FullName, "test.dll"));
+            File.Copy(typeof(AzureSignToolSignerTests).Assembly.Location, file.FullName);
+
+            using RSA rsa = RSA.Create(keySizeInBits: 2048);
+            CertificateRequest request = new("CN=Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using X509Certificate2 certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+            HashAlgorithmName algorithm = new(algorithmName);
+            TimeStampConfiguration timestampConfiguration = timestamp
+                ? new(_certificatesFixture.TimestampServiceUrl.AbsoluteUri, algorithm)
+                : TimeStampConfiguration.None;
+            using AuthenticodeKeyVaultSigner signer = new(rsa, certificate, algorithm, timestampConfiguration, new X509Certificate2Collection());
+
+            int result = signer.SignFile(file.FullName, "description", "https://description.test", Substitute.For<ILogger>());
+
+            Assert.Equal(0, result);
+            Assert.True(AuthenticodeSignatureReader.TryGetSignedCms(file, out SignedCms? signedCms));
+            SignerInfo signerInfo = Assert.Single(signedCms.SignerInfos.Cast<SignerInfo>());
+            Assert.Equal(certificate.RawData, signerInfo.Certificate!.RawData);
+            Assert.Equal(CryptoConfig.MapNameToOID(algorithmName), signerInfo.DigestAlgorithm.Value);
+            signerInfo.CheckSignature(verifySignatureOnly: true);
+
+            if (timestamp)
+            {
+                CryptographicAttributeObject attribute = Assert.Single(
+                    signerInfo.UnsignedAttributes.Cast<CryptographicAttributeObject>(),
+                    attribute => attribute.Oid.IsEqualTo(Oids.MicrosoftRfc3161Timestamp));
+                AsnEncodedData value = Assert.Single(attribute.Values.Cast<AsnEncodedData>());
+                SignedCms timestampCms = new();
+                timestampCms.Decode(value.RawData);
+                SignerInfo timestampSigner = Assert.Single(timestampCms.SignerInfos.Cast<SignerInfo>());
+                Assert.Equal(_certificatesFixture.TimestampServiceCertificate.GetRawCertData(), timestampSigner.Certificate!.RawData);
+                timestampSigner.CheckSignature(verifySignatureOnly: true);
+                Assert.True(Rfc3161TimestampToken.TryDecode(value.RawData, out Rfc3161TimestampToken? token, out _));
+                Assert.Equal(CryptoConfig.MapNameToOID(algorithmName), token.TokenInfo.HashAlgorithmId.Value);
+                using IncrementalHash hash = IncrementalHash.CreateHash(algorithm);
+                hash.AppendData(signerInfo.GetSignature());
+                Assert.Equal(
+                    hash.GetHashAndReset(),
+                    token.TokenInfo.GetMessageHash().ToArray());
+            }
+            else
+            {
+                Assert.Empty(signerInfo.UnsignedAttributes.Cast<CryptographicAttributeObject>());
+            }
+        }
+
+        [Fact]
+        public async Task Dispose_ReleasesChainCertificatesWithoutDisposingBorrowedInputs()
+        {
+            using CertificateChainServiceStub certificateService = new();
+            using RSA rsa = await certificateService.GetRsaAsync();
+            X509Certificate2Collection additionalCertificates = new(new[] { certificateService.Intermediate, certificateService.Root });
+            using AuthenticodeKeyVaultSigner signer = new(
+                rsa,
+                certificateService.Leaf,
+                HashAlgorithmName.SHA256,
+                TimeStampConfiguration.None,
+                additionalCertificates);
+            FieldInfo? chainField = typeof(AuthenticodeKeyVaultSigner).GetField("_chain", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(chainField);
+            X509Chain chain = Assert.IsType<X509Chain>(chainField.GetValue(signer));
+            X509Certificate2[] chainCertificates = chain.ChainElements.Cast<X509ChainElement>()
+                .Select(element => element.Certificate).ToArray();
+
+            try
+            {
+                Assert.Equal(3, chainCertificates.Length);
+
+                signer.Dispose();
+
+                Assert.All(chainCertificates, certificate => Assert.Equal(IntPtr.Zero, certificate.Handle));
+                Assert.NotEqual(IntPtr.Zero, certificateService.Leaf.Handle);
+                Assert.NotEqual(IntPtr.Zero, certificateService.Intermediate.Handle);
+                Assert.NotEqual(IntPtr.Zero, certificateService.Root.Handle);
+
+                byte[] data = new byte[] { 1, 2, 3 };
+                byte[] signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                using RSA publicKey = certificateService.Leaf.GetRSAPublicKey()!;
+                Assert.True(publicKey.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+            }
+            finally
+            {
+                foreach (X509Certificate2 certificate in chainCertificates)
+                {
+                    certificate.Dispose();
+                }
+            }
+        }
+
+        [Fact]
+        public async Task SignAsync_WithAdditionalCertificates_IncludesIntermediateInSignerChain()
+        {
+            using CertificateChainServiceStub certificateService = new();
+            ConcurrentQueue<byte[][]> signerChains = new();
+
+            AzureSignToolSigner signer = Substitute.ForPartsOf<AzureSignToolSigner>(
+                Substitute.For<IToolConfigurationProvider>(),
+                certificateService,
+                certificateService,
+                Substitute.For<ILogger<IDataFormatSigner>>());
+
+
+            signer.When(instance => instance.SignFileCore(
+                Arg.Any<AuthenticodeKeyVaultSigner>(), Arg.Any<FileInfo>(), Arg.Any<SignOptions>(), Arg.Any<FileInfo>()))
+                .DoNotCallBase();
+            signer.When(instance => instance.SignFileCore(
+                Arg.Any<AuthenticodeKeyVaultSigner>(), Arg.Any<FileInfo>(), Arg.Any<SignOptions>(), Arg.Any<FileInfo>()))
+                .Do(call =>
+                {
+                    // Snapshot the constructed chain before SignAsync disposes the signer.
+                    FieldInfo? chainField = typeof(AuthenticodeKeyVaultSigner).GetField("_chain", BindingFlags.Instance | BindingFlags.NonPublic);
+                    Assert.NotNull(chainField);
+                    X509Chain chain = Assert.IsType<X509Chain>(chainField.GetValue(call.Arg<AuthenticodeKeyVaultSigner>()));
+                    signerChains.Enqueue(chain.ChainElements.Cast<X509ChainElement>()
+                        .Select(element => element.Certificate.RawData).ToArray());
+                });
+
+            SignOptions options = new(
+                applicationName: null,
+                publisherName: null,
+                description: null,
+                descriptionUrl: null,
+                HashAlgorithmName.SHA256,
+                HashAlgorithmName.SHA256,
+                timestampService: null!,
+                matcher: null,
+                antiMatcher: null,
+                recurseContainers: true);
+
+            await signer.SignAsync(new[] { new FileInfo("test.dll") }, options);
+
+            byte[][] signerChain = Assert.Single(signerChains);
+            Assert.Collection(
+                signerChain,
+                certificate => Assert.Equal(certificateService.Leaf.RawData, certificate),
+                certificate => Assert.Equal(certificateService.Intermediate.RawData, certificate),
+                certificate => Assert.Equal(certificateService.Root.RawData, certificate));
+            signer.Received(1).SignFileCore(
+                Arg.Any<AuthenticodeKeyVaultSigner>(),
+                Arg.Is<FileInfo>(file => file.Name == "test.dll"),
+                options,
+                Arg.Any<FileInfo>());
         }
 
         [Theory]
@@ -200,14 +354,11 @@ namespace Sign.Core.Test
             CertificateRequest req = new("CN=Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             using X509Certificate2 certificate = req.CreateSelfSigned(DateTimeOffset.Now, DateTimeOffset.Now.AddDays(1));
 
-            Mock<ISignatureAlgorithmProvider> signatureAlgorithmProvider = new();
-            Mock<ICertificateProvider> certificateProvider = new();
-
-            certificateProvider.Setup(x => x.GetCertificateAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new X509Certificate2(certificate.Export(X509ContentType.Pfx)));
-
-            signatureAlgorithmProvider.Setup(x => x.GetRsaAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(RSA.Create(rsa.ExportParameters(includePrivateParameters: true)));
+            ISignatureAlgorithmProvider signatureAlgorithmProvider = Substitute.For<ISignatureAlgorithmProvider>();
+            ICertificateProvider certificateProvider = Substitute.For<ICertificateProvider>();
+            certificateProvider.GetCertificateAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2(certificate));
+            certificateProvider.GetAdditionalCertificatesAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2Collection());
+            signatureAlgorithmProvider.GetRsaAsync(Arg.Any<CancellationToken>()).Returns(RSA.Create(rsa.ExportParameters(includePrivateParameters: true)));
 
             SignOptions options = new(
                 applicationName: null,
@@ -222,10 +373,10 @@ namespace Sign.Core.Test
                 recurseContainers: true);
 
             TestableAzureSignToolSigner signer = new(
-                Mock.Of<IToolConfigurationProvider>(),
-                signatureAlgorithmProvider.Object,
-                certificateProvider.Object,
-                Mock.Of<ILogger<IDataFormatSigner>>());
+                Substitute.For<IToolConfigurationProvider>(),
+                signatureAlgorithmProvider,
+                certificateProvider,
+                Substitute.For<ILogger<IDataFormatSigner>>());
 
             FileInfo file = new($"test{extension}");
 
@@ -243,14 +394,11 @@ namespace Sign.Core.Test
             CertificateRequest req = new("CN=Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             using X509Certificate2 certificate = req.CreateSelfSigned(DateTimeOffset.Now, DateTimeOffset.Now.AddDays(1));
 
-            Mock<ISignatureAlgorithmProvider> signatureAlgorithmProvider = new();
-            Mock<ICertificateProvider> certificateProvider = new();
-
-            certificateProvider.Setup(x => x.GetCertificateAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new X509Certificate2(certificate.Export(X509ContentType.Pfx)));
-
-            signatureAlgorithmProvider.Setup(x => x.GetRsaAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(RSA.Create(rsa.ExportParameters(includePrivateParameters: true)));
+            ISignatureAlgorithmProvider signatureAlgorithmProvider = Substitute.For<ISignatureAlgorithmProvider>();
+            ICertificateProvider certificateProvider = Substitute.For<ICertificateProvider>();
+            certificateProvider.GetCertificateAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2(certificate));
+            certificateProvider.GetAdditionalCertificatesAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2Collection());
+            signatureAlgorithmProvider.GetRsaAsync(Arg.Any<CancellationToken>()).Returns(RSA.Create(rsa.ExportParameters(includePrivateParameters: true)));
 
             SignOptions options = new(
                 applicationName: null,
@@ -265,10 +413,10 @@ namespace Sign.Core.Test
                 recurseContainers: true);
 
             TestableAzureSignToolSigner signer = new(
-                Mock.Of<IToolConfigurationProvider>(),
-                signatureAlgorithmProvider.Object,
-                certificateProvider.Object,
-                Mock.Of<ILogger<IDataFormatSigner>>());
+                Substitute.For<IToolConfigurationProvider>(),
+                signatureAlgorithmProvider,
+                certificateProvider,
+                Substitute.For<ILogger<IDataFormatSigner>>());
 
             FileInfo[] files = new[]
             {
@@ -312,14 +460,11 @@ namespace Sign.Core.Test
             CertificateRequest req = new("CN=Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             using X509Certificate2 certificate = req.CreateSelfSigned(DateTimeOffset.Now, DateTimeOffset.Now.AddDays(1));
 
-            Mock<ISignatureAlgorithmProvider> signatureAlgorithmProvider = new();
-            Mock<ICertificateProvider> certificateProvider = new();
-
-            certificateProvider.Setup(x => x.GetCertificateAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new X509Certificate2(certificate.Export(X509ContentType.Pfx)));
-
-            signatureAlgorithmProvider.Setup(x => x.GetRsaAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(RSA.Create(rsa.ExportParameters(includePrivateParameters: true)));
+            ISignatureAlgorithmProvider signatureAlgorithmProvider = Substitute.For<ISignatureAlgorithmProvider>();
+            ICertificateProvider certificateProvider = Substitute.For<ICertificateProvider>();
+            certificateProvider.GetCertificateAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2(certificate));
+            certificateProvider.GetAdditionalCertificatesAsync(Arg.Any<CancellationToken>()).Returns(new X509Certificate2Collection());
+            signatureAlgorithmProvider.GetRsaAsync(Arg.Any<CancellationToken>()).Returns(RSA.Create(rsa.ExportParameters(includePrivateParameters: true)));
 
             SignOptions options = new(
                 applicationName: null,
@@ -334,10 +479,10 @@ namespace Sign.Core.Test
                 recurseContainers: true);
 
             TestableAzureSignToolSigner signer = new(
-                Mock.Of<IToolConfigurationProvider>(),
-                signatureAlgorithmProvider.Object,
-                certificateProvider.Object,
-                Mock.Of<ILogger<IDataFormatSigner>>());
+                Substitute.For<IToolConfigurationProvider>(),
+                signatureAlgorithmProvider,
+                certificateProvider,
+                Substitute.For<ILogger<IDataFormatSigner>>());
 
             FileInfo file = new("test.dll");
 

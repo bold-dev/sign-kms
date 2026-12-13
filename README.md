@@ -6,11 +6,35 @@ This project aims to make it easier to integrate secure code signing into a CI p
 
 You can find the latest version of Sign CLI on [NuGet.org](https://www.nuget.org/packages/sign).
 
+## Security assumptions
+
+Sign CLI assumes that all inputs and outputs, including files within containers, are trusted and under your control. The CLI, its inputs and outputs, and their directories must not be modifiable by untrusted parties.
+
+Sign CLI is not designed to process untrusted inputs.
+
+See [Security assumptions](docs/security-assumptions.md) for user responsibilities and platform and service dependencies.
+
 ## Prerequisites
 
-- An up-to-date x64-based version of Windows currently in [mainstream support](https://learn.microsoft.com/lifecycle/products/)
-- [.NET 8 SDK or later](https://dotnet.microsoft.com/download)
-- [Microsoft Visual C++ 14 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- An up-to-date x64 or ARM64 version of Windows currently in [mainstream support](https://learn.microsoft.com/lifecycle/products/)
+- A supported, patched [.NET SDK](https://dotnet.microsoft.com/download) (.NET 10 or later)
+- On x64: [Microsoft Visual C++ 14 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- For ClickOnce and VSTO signing: a recent [.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework), with version 4.8.1 or later required on ARM64
+
+Dynamics Business Central `.app` signing requires Windows x64. Its native signing plugin, `NavSip.dll`, is not available for ARM64. The same Sign CLI package supports both architectures for other file types.
+
+Sign CLI targets .NET 10 and can roll forward to a newer runtime. .NET 8 and .NET 9 are no longer supported.
+
+## Certificate file compatibility
+
+For `certificate-store --certificate-file`, Sign CLI supports X.509 certificates, PKCS#12 (PFX), and PKCS#7 files.
+Windows serialized certificates/stores and Authenticode files are no longer supported as certificate-file inputs; re-export their certificates in one of the supported formats.
+
+Sign CLI does not support RC4-encrypted PFX files supplied through `certificate-store --certificate-file`.
+Re-export the existing certificate and private key to an AES-encrypted PFX; no new certificate or signing key is required.
+
+Sign CLI also rejects raw base64-encoded PKCS#7 files with trailing NUL (`\0`) characters, which earlier .NET 8 builds accepted.
+Remove the trailing NUL from existing files. Exporters using [`CryptBinaryToString`](https://learn.microsoft.com/windows/win32/api/wincrypt/nf-wincrypt-cryptbinarytostringw) should write only the returned character count, which excludes the terminator, rather than the entire allocated buffer.
 
 ## Install
 
@@ -24,7 +48,7 @@ To run Sign CLI, execute `sign` from the same directory.
 
 ## Design
 
-Given an initial file path or glob pattern, this tool recursively searches directories and containers to find signable files and containers.  For each signable artifact, the tool uses an implementation of [`System.Security.Cryptography.RSA`](https://learn.microsoft.com/dotnet/api/system.security.cryptography.rsa?view=net-8.0) that delegates the signing operation to Azure Key Vault.  The tool computes a digest (or hash) of the to-be-signed content and submits the digest --- not the original content --- to Azure Key Vault for digest signing.  The returned raw signature value is then incorporated in whatever signature format is appropriate for the file type.  Signable content is not sent to Azure Key Vault.
+Given an initial file path or glob pattern, this tool recursively searches directories and containers to find signable files and containers.  For each signable artifact, the tool uses an implementation of [`System.Security.Cryptography.RSA`](https://learn.microsoft.com/dotnet/api/system.security.cryptography.rsa?view=net-10.0) that delegates the signing operation to Azure Key Vault.  The tool computes a digest (or hash) of the to-be-signed content and submits the digest --- not the original content --- to Azure Key Vault for digest signing.  The returned raw signature value is then incorporated in whatever signature format is appropriate for the file type.  Signable content is not sent to Azure Key Vault.
 
 While the current version is limited to RSA and Azure Key Vault, it is desirable to support ECDSA and other cloud providers in the future.
 

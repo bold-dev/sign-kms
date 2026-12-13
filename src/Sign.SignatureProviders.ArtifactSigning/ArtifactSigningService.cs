@@ -2,13 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE.txt file in the project root for more information.
 
-using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using Azure;
 using Azure.CodeSigning;
 using Microsoft.Extensions.Logging;
 using Sign.Core;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
 
 namespace Sign.SignatureProviders.ArtifactSigning
 {
@@ -20,6 +21,7 @@ namespace Sign.SignatureProviders.ArtifactSigning
         private readonly ILogger<ArtifactSigningService> _logger;
         private readonly SemaphoreSlim _mutex = new(1);
         private X509Certificate2? _certificate;
+        private X509Certificate2Collection? _additionalCertificates;
 
         public ArtifactSigningService(
             CertificateProfileClient certificateProfileClient,
@@ -42,6 +44,14 @@ namespace Sign.SignatureProviders.ArtifactSigning
         {
             _mutex.Dispose();
             _certificate?.Dispose();
+            if (_additionalCertificates is not null)
+            {
+                foreach (X509Certificate2 certificate in _additionalCertificates)
+                {
+                    certificate.Dispose();
+                }
+            }
+
             GC.SuppressFinalize(this);
         }
 
@@ -67,13 +77,19 @@ namespace Sign.SignatureProviders.ArtifactSigning
                     using (response.Value)
                     {
                         byte[] rawData = new byte[response.Value.Length];
-                        response.Value.Read(rawData, 0, rawData.Length);
+                        await response.Value.ReadExactlyAsync(rawData, cancellationToken);
 
-                        X509Certificate2Collection collection = [];
-                        collection.Import(rawData);
+                        SignedCms signedCms = new();
+                        signedCms.Decode(rawData);
+                        X509Certificate2Collection collection = signedCms.Certificates;
 
-                        // This should contain the certificate chain in root->leaf order.
-                        _certificate = collection[collection.Count - 1];
+                        // Find the leaf: the cert whose Subject is not any other cert's Issuer.
+                        IEnumerable<string> issuers = collection.Cast<X509Certificate2>().Select(x => x.Issuer);
+                        X509Certificate2 certificate = collection.Cast<X509Certificate2>().FirstOrDefault(x => !issuers.Contains(x.Subject))
+                            ?? throw new InvalidOperationException("Unable to locate leaf certificate");
+
+                        _additionalCertificates = [.. collection.Cast<X509Certificate2>().Where(x => x != certificate)];
+                        _certificate = certificate;
 
                         _logger.LogTrace(Resources.FetchedCertificate, stopwatch.Elapsed.TotalMilliseconds);
                         //print the certificate info
@@ -94,6 +110,16 @@ namespace Sign.SignatureProviders.ArtifactSigning
             using X509Certificate2 certificate = await GetCertificateAsync(cancellationToken);
             RSA rsaPublicKey = certificate.GetRSAPublicKey()!;
             return new RSAArtifactSigning(_client, _accountName, _certificateProfileName, rsaPublicKey);
+        }
+
+        public async Task<X509Certificate2Collection> GetAdditionalCertificatesAsync(CancellationToken cancellationToken = default)
+        {
+            if (_additionalCertificates is null)
+            {
+                using X509Certificate2 certificate = await GetCertificateAsync(cancellationToken);
+            }
+
+            return [.. _additionalCertificates!.Cast<X509Certificate2>().Select(certificate => new X509Certificate2(certificate))];
         }
     }
 }

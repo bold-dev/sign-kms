@@ -47,6 +47,21 @@
         <target state="translated">Recupero del certificato dal file in corso.</target>
         <note />
       </trans-unit>
+      <trans-unit id="MultipleCertificatesInFile">
+        <source>The certificate file '{0}' contains multiple certificates. Use --certificate-fingerprint to specify which certificate to use.</source>
+        <target state="translated">Il file del certificato '{0}' contiene più certificati. Utilizzare --certificate-fingerprint per specificare il certificato da utilizzare.</target>
+        <note>{NumberedPlaceholder="{0}"} is a file path.  {Locked="--certificate-fingerprint"} is a command line option and should not be localized.</note>
+      </trans-unit>
+      <trans-unit id="NoCertificatesInFile">
+        <source>The certificate file '{0}' contains no certificates.</source>
+        <target state="new">The certificate file '{0}' contains no certificates.</target>
+        <note>{NumberedPlaceholder="{0}"} is a file name.</note>
+      </trans-unit>
+      <trans-unit id="UnsupportedCertificateFileFormat">
+        <source>Certificate file format '{0}' is not supported. Use an X.509 certificate, PKCS#12 (PFX), or PKCS#7 file.</source>
+        <target state="translated">Il formato di file del certificato '{0}' non è supportato. Usare un certificato X.509, un file PKCS#12 (PFX) o PKCS#7.</target>
+        <note>{NumberedPlaceholder="{0}"} is a certificate file format name.</note>
+      </trans-unit>
       <trans-unit id="UnsupportedPublicKeyAlgorithm">
         <source>The certificate has an unsupported public key algorithm.</source>
         <target state="translated">Il certificato contiene un algoritmo a chiave pubblica non supportato.</target>

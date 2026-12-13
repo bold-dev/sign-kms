@@ -3,14 +3,14 @@
 // See the LICENSE.txt file in the project root for more information.
 
 using System.CommandLine;
-using Moq;
+using NSubstitute;
 using Sign.Core;
 
 namespace Sign.Cli.Test
 {
     public class CertificateStoreCommandTests
     {
-        private readonly CertificateStoreCommand _command = new(new CodeCommand(), Mock.Of<IServiceProviderFactory>());
+        private readonly CertificateStoreCommand _command = new(new CodeCommand(), Substitute.For<IServiceProviderFactory>());
 
         private const string Sha1Fingerprint = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
         private const string Sha256Fingerprint = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -21,7 +21,7 @@ namespace Sign.Cli.Test
         public void Constructor_WhenCodeCommandIsNull_Throws()
         {
             ArgumentNullException exception = Assert.Throws<ArgumentNullException>(
-                () => new CertificateStoreCommand(codeCommand: null!, Mock.Of<IServiceProviderFactory>()));
+                () => new CertificateStoreCommand(codeCommand: null!, Substitute.For<IServiceProviderFactory>()));
 
             Assert.Equal("codeCommand", exception.ParamName);
         }
@@ -36,9 +36,9 @@ namespace Sign.Cli.Test
         }
 
         [Fact]
-        public void CertificateFingerprintOption_Always_IsRequired()
+        public void CertificateFingerprintOption_Always_IsNotRequired()
         {
-            Assert.True(_command.CertificateFingerprintOption.Required);
+            Assert.False(_command.CertificateFingerprintOption.Required);
         }
 
         [Fact]
@@ -79,14 +79,13 @@ namespace Sign.Cli.Test
             public ParserTests()
             {
                 CodeCommand codeCommand = new();
-                _command = new CertificateStoreCommand(codeCommand, Mock.Of<IServiceProviderFactory>());
+                _command = new CertificateStoreCommand(codeCommand, Substitute.For<IServiceProviderFactory>());
                 _rootCommand = new RootCommand();
                 _rootCommand.Subcommands.Add(codeCommand);
                 codeCommand.Subcommands.Add(_command);
             }
 
             [Theory]
-            [InlineData("code certificate-store a")]
             [InlineData("code certificate-store a -cfp")]
             [InlineData("code certificate-store a -cfp -cf")]
             [InlineData($"code certificate-store a -cfp {Sha256Fingerprint} -cf")]
@@ -117,6 +116,8 @@ namespace Sign.Cli.Test
 
             [Theory]
             [InlineData($"code certificate-store a -cfp {Sha256Fingerprint}")]
+            [InlineData("code certificate-store a -cf filePath")]
+            [InlineData("code certificate-store a -cf filePath -p password")]
             [InlineData($"code certificate-store a -cfp {Sha384Fingerprint} -cf filePath")]
             [InlineData($"code certificate-store a -cfp {Sha512Fingerprint} -cf filePath -p password")]
             [InlineData($"code certificate-store a -cfp {Sha256Fingerprint} -csp sampleCSP -k keyContainer ")]
@@ -129,6 +130,14 @@ namespace Sign.Cli.Test
                 ParseResult result = _rootCommand.Parse(command);
 
                 Assert.Empty(result.Errors);
+            }
+
+            [Fact]
+            public async Task Command_WhenCertificateFingerprintAndCertificateFileAreOmitted_ReturnsInvalidOptions()
+            {
+                int exitCode = await _rootCommand.Parse("code certificate-store a").InvokeAsync();
+
+                Assert.Equal(ExitCode.InvalidOptions, exitCode);
             }
         }
     }
